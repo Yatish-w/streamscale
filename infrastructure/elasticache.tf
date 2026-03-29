@@ -1,6 +1,6 @@
 resource "aws_elasticache_subnet_group" "redis" {
   name       = "streamscale-redis-subnet"
-  subnet_ids = data.aws_subnets.default.ids
+  subnet_ids = aws_subnet.public[*].id
 }
 
 resource "aws_elasticache_cluster" "redis" {

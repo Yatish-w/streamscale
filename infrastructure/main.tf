@@ -12,17 +12,11 @@ provider "aws" {
   region = var.region
 }
 
-data "aws_vpc" "default" {
-  default = true
-}
+data "aws_caller_identity" "current" {}
+data "aws_availability_zones" "available" { state = "available" }
 
-data "aws_subnets" "default" {
-  filter {
-    name   = "vpc-id"
-    values = [data.aws_vpc.default.id]
-  }
-  filter {
-    name   = "defaultForAz"
-    values = ["true"]
-  }
+locals {
+  account_id    = data.aws_caller_identity.current.account_id
+  catalog_image = "${local.account_id}.dkr.ecr.${var.region}.amazonaws.com/streamscale/catalog-service:latest"
+  stream_image  = "${local.account_id}.dkr.ecr.${var.region}.amazonaws.com/streamscale/stream-service:latest"
 }

@@ -10,13 +10,13 @@ resource "aws_ecs_task_definition" "catalog" {
   requires_compatibilities = ["FARGATE"]
   cpu                      = "256"
   memory                   = "512"
-  execution_role_arn       = var.lab_role_arn
-  task_role_arn            = var.lab_role_arn
+  execution_role_arn       = aws_iam_role.streamscale.arn
+  task_role_arn            = aws_iam_role.streamscale.arn
 
   container_definitions = jsonencode([
     {
       name      = "catalog"
-      image     = var.catalog_image
+      image     = local.catalog_image
       essential = true
       portMappings = [{ containerPort = 8080, protocol = "tcp" }]
       environment = [
@@ -46,7 +46,7 @@ resource "aws_ecs_service" "catalog" {
   launch_type     = "FARGATE"
 
   network_configuration {
-    subnets          = data.aws_subnets.default.ids
+    subnets          = aws_subnet.public[*].id
     security_groups  = [aws_security_group.ecs.id]
     assign_public_ip = true
   }
@@ -68,13 +68,13 @@ resource "aws_ecs_task_definition" "stream" {
   requires_compatibilities = ["FARGATE"]
   cpu                      = "256"
   memory                   = "512"
-  execution_role_arn       = var.lab_role_arn
-  task_role_arn            = var.lab_role_arn
+  execution_role_arn       = aws_iam_role.streamscale.arn
+  task_role_arn            = aws_iam_role.streamscale.arn
 
   container_definitions = jsonencode([
     {
       name      = "stream"
-      image     = var.stream_image
+      image     = local.stream_image
       essential = true
       portMappings = [{ containerPort = 8081, protocol = "tcp" }]
       environment = [
@@ -104,7 +104,7 @@ resource "aws_ecs_service" "stream" {
   launch_type     = "FARGATE"
 
   network_configuration {
-    subnets          = data.aws_subnets.default.ids
+    subnets          = aws_subnet.public[*].id
     security_groups  = [aws_security_group.ecs.id]
     assign_public_ip = true
   }

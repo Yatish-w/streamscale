@@ -1,7 +1,7 @@
 resource "aws_security_group" "alb" {
   name        = "streamscale-alb-sg"
   description = "ALB security group"
-  vpc_id      = data.aws_vpc.default.id
+  vpc_id      = aws_vpc.main.id
 
   ingress {
     from_port   = 80
@@ -21,7 +21,7 @@ resource "aws_security_group" "alb" {
 resource "aws_security_group" "ecs" {
   name        = "streamscale-ecs-sg"
   description = "ECS tasks security group"
-  vpc_id      = data.aws_vpc.default.id
+  vpc_id      = aws_vpc.main.id
 
   ingress {
     from_port       = 8080
@@ -48,7 +48,7 @@ resource "aws_security_group" "ecs" {
 resource "aws_security_group" "redis" {
   name        = "streamscale-redis-sg"
   description = "Redis security group"
-  vpc_id      = data.aws_vpc.default.id
+  vpc_id      = aws_vpc.main.id
 
   ingress {
     from_port       = 6379
