@@ -8,7 +8,7 @@ dist/
 build/
 
 # Experiment results (large CSVs, kept locally)
-experiments/results/
+# experiments/results/
 
 # Go binaries
 catalog-service/catalog-service.exe
