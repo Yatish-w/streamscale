@@ -1,9 +1,26 @@
 
 import argparse
+import json
+import subprocess
 import requests
 import sys
 
-BASE_URL = "http://streamscale-alb-712788258.us-east-1.elb.amazonaws.com"
+
+def get_alb_dns():
+    """Fetch ALB DNS from Terraform output."""
+    try:
+        result = subprocess.run(
+            ["terraform", "output", "-json", "alb_dns"],
+            capture_output=True, text=True, cwd="infrastructure",
+        )
+        if result.returncode == 0:
+            return "http://" + json.loads(result.stdout)
+    except Exception:
+        pass
+    return None
+
+
+BASE_URL = get_alb_dns() or "http://localhost"
 
 SONGS = [
     {"id": "song1",  "title": "Blinding Lights",       "artist": "The Weeknd",      "album": "After Hours",         "genre": "Pop"},
