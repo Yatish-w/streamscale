@@ -17,8 +17,8 @@ import (
 
 type Server struct {
 	router    *gin.Engine
-	ddb       *dynamodb.Client
-	sqs       *sqs.Client
+	ddb       DynamoDBAPI
+	sqs       SQSAPI
 	queueURL  string
 	tableName string
 }
@@ -95,7 +95,7 @@ func (s *Server) routes() {
 	// SQS-buffered path (Experiment 1b)
 	s.router.POST("/play", s.enqueuePlay)
 
-	// naive direct-write path (Experiment 1a — for comparison only)
+	// naive direct-write path (Experiment 1a - for comparison only)
 	s.router.POST("/play-direct", s.directPlay)
 
 	// read play count

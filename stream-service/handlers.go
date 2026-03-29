@@ -18,7 +18,7 @@ type PlayEvent struct {
 	UserID string `json:"user_id"`
 }
 
-// POST /play — enqueue to SQS (Experiment 1b)
+// POST /play - enqueue to SQS (Experiment 1b)
 func (s *Server) enqueuePlay(c *gin.Context) {
 	var evt PlayEvent
 	if err := c.ShouldBindJSON(&evt); err != nil {
@@ -50,7 +50,7 @@ func (s *Server) enqueuePlay(c *gin.Context) {
 	c.JSON(http.StatusAccepted, gin.H{"status": "queued"})
 }
 
-// POST /play-direct — naive direct write to DynamoDB (Experiment 1a)
+// POST /play-direct - naive direct write to DynamoDB (Experiment 1a)
 // This is the baseline that will show data loss under concurrency.
 func (s *Server) directPlay(c *gin.Context) {
 	var evt PlayEvent
@@ -101,8 +101,8 @@ func (s *Server) getPlayCount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"song_id": id, "play_count": count})
 }
 
-// incrementPlayCount uses DynamoDB atomic ADD — safe under concurrency
-func incrementPlayCount(ctx context.Context, ddb *dynamodb.Client, table, songID string) error {
+// incrementPlayCount uses DynamoDB atomic ADD - safe under concurrency
+func incrementPlayCount(ctx context.Context, ddb DynamoDBAPI, table, songID string) error {
 	_, err := ddb.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName: aws.String(table),
 		Key: map[string]types.AttributeValue{

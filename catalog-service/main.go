@@ -18,7 +18,7 @@ import (
 type Server struct {
 	router    *gin.Engine
 	rdb       *redis.Client
-	ddb       *dynamodb.Client
+	ddb       DynamoDBAPI
 	tableName string
 }
 
