@@ -5,10 +5,10 @@ Foundational tests that validate the system is working correctly
 and collect baseline metrics before the full experiment suite.
 
 Experiments:
-  1. Endpoint Latency Baseline — response times for each API endpoint
-  2. Cache Hit/Miss Verification — Redis cache-aside pattern validation
-  3. SQS End-to-End Flow — play event → SQS → DynamoDB verification
-  4. Concurrent Request Smoke Test — small burst to confirm stability
+  1. Endpoint Latency Baseline - response times for each API endpoint
+  2. Cache Hit/Miss Verification - Redis cache-aside pattern validation
+  3. SQS End-to-End Flow - play event → SQS → DynamoDB verification
+  4. Concurrent Request Smoke Test - small burst to confirm stability
 
 Usage:
   python preliminary_experiments.py --base-url http://<ALB_DNS>
@@ -208,9 +208,9 @@ def experiment_3_sqs_e2e(base_url, num_events=10, wait_seconds=15):
     if processed == num_events:
         print("  RESULT: ALL events processed successfully")
     elif processed > 0:
-        print(f"  RESULT: PARTIAL — {processed}/{num_events} processed (consumer may still be catching up)")
+        print(f"  RESULT: PARTIAL - {processed}/{num_events} processed (consumer may still be catching up)")
     else:
-        print("  RESULT: NONE processed — check SQS consumer logs")
+        print("  RESULT: NONE processed - check SQS consumer logs")
 
     return {
         "song_id": song_id,

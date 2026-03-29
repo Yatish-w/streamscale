@@ -53,13 +53,13 @@ def seed(base_url):
         try:
             r = requests.post(url, json=song, timeout=10)
             if r.status_code in (200, 201):
-                print(f"  seeded {song['id']} — {song['title']}")
+                print(f"  seeded {song['id']} - {song['title']}")
                 ok += 1
             else:
-                print(f"  FAILED {song['id']} — status {r.status_code}: {r.text}")
+                print(f"  FAILED {song['id']} - status {r.status_code}: {r.text}")
                 failed += 1
         except Exception as e:
-            print(f"  ERROR {song['id']} — {e}")
+            print(f"  ERROR {song['id']} - {e}")
             failed += 1
 
     print(f"\ndone: {ok} seeded, {failed} failed")

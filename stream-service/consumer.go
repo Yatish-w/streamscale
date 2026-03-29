@@ -22,7 +22,7 @@ func (s *Server) startConsumer() {
 	log.Printf("starting %d consumer workers", workerCount)
 	msgCh := make(chan types.Message, workerCount*2)
 
-	// poller goroutine — long-polls SQS and fans out to workers
+	// poller goroutine - long-polls SQS and fans out to workers
 	go s.pollSQS(msgCh)
 
 	// worker pool
@@ -77,7 +77,7 @@ func (s *Server) processMessages(workerID int, msgCh <-chan types.Message) {
 func (s *Server) handleMessage(msg types.Message) error {
 	var evt PlayEvent
 	if err := json.Unmarshal([]byte(aws.ToString(msg.Body)), &evt); err != nil {
-		// bad message — log and discard (don't retry malformed JSON)
+		// bad message - log and discard (don't retry malformed JSON)
 		log.Printf("malformed message body: %s", aws.ToString(msg.Body))
 		return nil
 	}

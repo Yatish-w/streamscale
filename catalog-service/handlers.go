@@ -63,7 +63,7 @@ func (s *Server) createSong(c *gin.Context) {
 	c.JSON(http.StatusCreated, song)
 }
 
-// GET /songs/:id — cache-aside pattern
+// GET /songs/:id - cache-aside pattern
 func (s *Server) getSong(c *gin.Context) {
 	id := c.Param("id")
 	ctx := context.Background()
@@ -82,7 +82,7 @@ func (s *Server) getSong(c *gin.Context) {
 		log.Printf("redis get error: %v", err)
 	}
 
-	// 2. cache miss — fetch from DynamoDB
+	// 2. cache miss - fetch from DynamoDB
 	result, err := s.ddb.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(s.tableName),
 		Key: map[string]types.AttributeValue{
@@ -115,7 +115,7 @@ func (s *Server) getSong(c *gin.Context) {
 	c.JSON(http.StatusOK, song)
 }
 
-// PUT /songs/:id — update metadata and invalidate cache
+// PUT /songs/:id - update metadata and invalidate cache
 func (s *Server) updateSong(c *gin.Context) {
 	id := c.Param("id")
 	var song Song
