@@ -1,6 +1,6 @@
 # StreamScale
 
-A distributed music streaming backend built with Go, deployed on AWS. Two microservices sit behind an ALB on ECS Fargate — one handles song metadata with Redis caching, the other processes play events through SQS.
+A distributed music streaming backend built with Go, deployed on AWS. Two microservices sit behind an ALB on ECS Fargate - one handles song metadata with Redis caching, the other processes play events through SQS.
 
 ## Architecture
 
@@ -25,9 +25,9 @@ A distributed music streaming backend built with Go, deployed on AWS. Two micros
                                  └────────┘ └────────┘
 ```
 
-**Catalog Service** — CRUD for song metadata. Uses a cache-aside pattern with ElastiCache Redis in front of DynamoDB. Cache hits return an `X-Cache: HIT` header.
+**Catalog Service** - CRUD for song metadata. Uses a cache-aside pattern with ElastiCache Redis in front of DynamoDB. Cache hits return an `X-Cache: HIT` header.
 
-**Stream Service** — Ingests play events. Two write paths: a direct DynamoDB write (`/play-direct`) and an SQS-buffered pipeline (`/play`) where background consumer workers poll the queue and update play counts. The SQS path is what we actually want to use — the direct path exists as a baseline for experiments.
+**Stream Service** - Ingests play events. Two write paths: a direct DynamoDB write (`/play-direct`) and an SQS-buffered pipeline (`/play`) where background consumer workers poll the queue and update play counts. The SQS path is what we actually want to use - the direct path exists as a baseline for experiments.
 
 ## Project structure
 
@@ -49,7 +49,7 @@ scripts/               Seed script to populate DynamoDB with sample songs
 
 ## Deploy
 
-The Terraform setup is self-contained — it creates its own VPC, subnets, IAM role, everything. No pre-existing resources needed.
+The Terraform setup is self-contained - it creates its own VPC, subnets, IAM role, everything. No pre-existing resources needed.
 
 ```bash
 # 1. Stand up infra
@@ -81,7 +81,7 @@ python scripts/seed.py
 
 ## Run tests
 
-Tests use mocked dependencies (in-memory Redis via miniredis, mock DynamoDB/SQS) — no AWS or Docker needed.
+Tests use mocked dependencies (in-memory Redis via miniredis, mock DynamoDB/SQS) - no AWS or Docker needed.
 
 ```bash
 cd catalog-service && go test -v ./...
@@ -102,7 +102,7 @@ python preliminary_experiments.py                # runs all 4 experiments
 python plot_results.py                           # generates charts in results/
 ```
 
-The `--base-url` flag is optional — by default it reads the ALB DNS from `terraform output`.
+The `--base-url` flag is optional - by default it reads the ALB DNS from `terraform output`.
 
 ## Tear down
 
