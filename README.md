@@ -41,6 +41,7 @@ results/               Output of every experiment we run
   preliminary/         Preliminary results that validate the system end-to-end
   experiment-1/        Results from Experiment 1 (play count accuracy under concurrency)
 scripts/               Seed script to populate DynamoDB with sample songs
+deploy.sh              One-shot deploy: terraform apply + docker build/push + ECS rollout
 ```
 
 ## Prerequisites
@@ -55,33 +56,27 @@ scripts/               Seed script to populate DynamoDB with sample songs
 
 The Terraform setup is self-contained - it creates its own VPC, subnets, IAM role, everything. No pre-existing resources needed.
 
+The whole deploy is wrapped in `deploy.sh` at the repo root:
+
 ```bash
-# 1. Stand up infra
-cd infrastructure
-terraform init
-terraform apply
+# Full deploy: terraform apply + build + push + redeploy + wait stable
+./deploy.sh
 
-# 2. Build and push Docker images
-ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
-REGION=us-east-1
-
-aws ecr get-login-password --region $REGION | \
-  docker login --username AWS --password-stdin $ACCOUNT.dkr.ecr.$REGION.amazonaws.com
-
-docker build --platform linux/amd64 -t $ACCOUNT.dkr.ecr.$REGION.amazonaws.com/streamscale/catalog-service:latest ./catalog-service
-docker build --platform linux/amd64 -t $ACCOUNT.dkr.ecr.$REGION.amazonaws.com/streamscale/stream-service:latest ./stream-service
-
-docker push $ACCOUNT.dkr.ecr.$REGION.amazonaws.com/streamscale/catalog-service:latest
-docker push $ACCOUNT.dkr.ecr.$REGION.amazonaws.com/streamscale/stream-service:latest
-
-# 3. Force ECS to pick up the new images
-aws ecs update-service --cluster streamscale --service catalog-service --force-new-deployment
-aws ecs update-service --cluster streamscale --service stream-service --force-new-deployment
-
-# 4. Wait for services to stabilize, then seed
-aws ecs wait services-stable --cluster streamscale --services catalog-service stream-service
+# Then seed the songs table
 python scripts/seed.py
 ```
+
+The script handles ECR login, builds and pushes both Docker images, forces a new ECS deployment, and waits for the services to stabilize. It pulls the AWS account from `aws sts get-caller-identity` so there's nothing to edit before running.
+
+For the iterative loop while you're working on a single service, skip the parts you don't need:
+
+```bash
+# Infra is already up, only one service changed
+./deploy.sh --skip-terraform --service stream
+./deploy.sh --skip-terraform --service catalog
+```
+
+If you'd rather see the underlying commands, read `deploy.sh` - it's a thin shell wrapper around the same `terraform`, `docker`, and `aws ecs` calls you'd run by hand.
 
 ## Run tests
 
