@@ -11,11 +11,11 @@
 #   6. print the ALB URL
 #
 # Usage:
-#   scripts/deploy.sh                           # full deploy
-#   scripts/deploy.sh --skip-terraform          # code-only redeploy (infra already up)
-#   scripts/deploy.sh --service stream          # only rebuild + redeploy stream-service
-#   scripts/deploy.sh --service catalog         # only rebuild + redeploy catalog-service
-#   scripts/deploy.sh --skip-terraform --service stream   # the fast iteration loop
+#   ./deploy.sh                           # full deploy
+#   ./deploy.sh --skip-terraform          # code-only redeploy (infra already up)
+#   ./deploy.sh --service stream          # only rebuild + redeploy stream-service
+#   ./deploy.sh --service catalog         # only rebuild + redeploy catalog-service
+#   ./deploy.sh --skip-terraform --service stream   # the fast iteration loop
 #
 # Requires: aws cli (configured), terraform, docker.
 
@@ -52,8 +52,8 @@ done
 
 # Find repo root from this script's location so it can be invoked from anywhere
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-INFRA_DIR="$SCRIPT_DIR/infrastructure"
+REPO_ROOT="$SCRIPT_DIR"
+INFRA_DIR="$REPO_ROOT/infrastructure"
 
 section() {
   echo
