@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"log"
 	"net/http"
 
@@ -63,7 +64,7 @@ func (s *Server) directPlay(c *gin.Context) {
 		return
 	}
 
-	if err := incrementPlayCount(context.Background(), s.ddb, s.tableName, evt.SongID); err != nil {
+	if err := incrementPlayCountNaive(context.Background(), s.ddb, s.tableName, evt.SongID); err != nil {
 		log.Printf("direct write error: %v", err)
 		c.JSON(http.StatusInternalServerError, gin.H{"error": "write failed"})
 		return
@@ -101,7 +102,8 @@ func (s *Server) getPlayCount(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"song_id": id, "play_count": count})
 }
 
-// incrementPlayCount uses DynamoDB atomic ADD - safe under concurrency
+// incrementPlayCount uses DynamoDB atomic ADD - safe under concurrency.
+// Used by the SQS consumer path.
 func incrementPlayCount(ctx context.Context, ddb DynamoDBAPI, table, songID string) error {
 	_, err := ddb.UpdateItem(ctx, &dynamodb.UpdateItemInput{
 		TableName: aws.String(table),
@@ -111,6 +113,40 @@ func incrementPlayCount(ctx context.Context, ddb DynamoDBAPI, table, songID stri
 		UpdateExpression: aws.String("ADD play_count :inc"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":inc": &types.AttributeValueMemberN{Value: "1"},
+		},
+	})
+	return err
+}
+
+// incrementPlayCountNaive performs a read-modify-write WITHOUT any concurrency
+// control. This is intentionally racy: two concurrent requests can both read
+// the same count, both compute count+1, and both write the same value back,
+// silently losing one increment. Used by the /play-direct path so Experiment 1
+// can demonstrate why the SQS-buffered pipeline exists.
+func incrementPlayCountNaive(ctx context.Context, ddb DynamoDBAPI, table, songID string) error {
+	out, err := ddb.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(table),
+		Key: map[string]types.AttributeValue{
+			"song_id": &types.AttributeValueMemberS{Value: songID},
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	var count int64
+	if out.Item != nil {
+		if v, ok := out.Item["play_count"].(*types.AttributeValueMemberN); ok {
+			_ = json.Unmarshal([]byte(v.Value), &count)
+		}
+	}
+	count++
+
+	_, err = ddb.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(table),
+		Item: map[string]types.AttributeValue{
+			"song_id":    &types.AttributeValueMemberS{Value: songID},
+			"play_count": &types.AttributeValueMemberN{Value: fmt.Sprintf("%d", count)},
 		},
 	})
 	return err

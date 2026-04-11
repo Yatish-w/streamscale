@@ -23,6 +23,7 @@ type mockDynamoDB struct {
 	playCounts map[string]int64 // song_id -> count
 	getErr     error
 	updateErr  error
+	putErr     error
 }
 
 func newMockDynamoDB() *mockDynamoDB {
@@ -53,6 +54,18 @@ func (m *mockDynamoDB) UpdateItem(_ context.Context, input *dynamodb.UpdateItemI
 	songID := input.Key["song_id"].(*dbtypes.AttributeValueMemberS).Value
 	m.playCounts[songID]++
 	return &dynamodb.UpdateItemOutput{}, nil
+}
+
+func (m *mockDynamoDB) PutItem(_ context.Context, input *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+	if m.putErr != nil {
+		return nil, m.putErr
+	}
+	songID := input.Item["song_id"].(*dbtypes.AttributeValueMemberS).Value
+	countStr := input.Item["play_count"].(*dbtypes.AttributeValueMemberN).Value
+	var count int64
+	fmt.Sscanf(countStr, "%d", &count)
+	m.playCounts[songID] = count
+	return &dynamodb.PutItemOutput{}, nil
 }
 
 // --- Mock SQS ---
@@ -239,7 +252,7 @@ func TestDirectPlayMissingSongID(t *testing.T) {
 
 func TestDirectPlayDynamoError(t *testing.T) {
 	s, mockDB, _ := setupTestServer(t)
-	mockDB.updateErr = fmt.Errorf("simulated dynamo failure")
+	mockDB.putErr = fmt.Errorf("simulated dynamo failure")
 
 	w := doRequest(s, "POST", "/play-direct", `{"song_id":"song1","user_id":"user1"}`)
 
