@@ -42,6 +42,7 @@ results/               Output of every experiment we run
   experiment-1/        Results from Experiment 1 (play count accuracy under concurrency)
 scripts/               Seed script to populate DynamoDB with sample songs
 deploy.sh              One-shot deploy: terraform apply + docker build/push + ECS rollout
+destroy.sh             One-shot teardown: terraform destroy with ECR repos force-cleaned
 ```
 
 ## Prerequisites
@@ -106,9 +107,11 @@ The `--base-url` flag is optional - by default it reads the ALB DNS from `terraf
 ## Tear down
 
 ```bash
-cd infrastructure
-terraform destroy
+./destroy.sh             # rip everything out
+./destroy.sh --dry-run   # show the terraform plan without applying
 ```
+
+ECR repos are configured with `force_delete = true` so any images we pushed get cleaned up along with the repos. Local terraform state files are kept so the next `./deploy.sh` can re-create the same stack.
 
 ## Team
 
