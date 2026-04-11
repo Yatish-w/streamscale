@@ -1,8 +1,13 @@
 """
 Generate Experiment 1 comparison charts from runner.py output.
 
-Reads summary.json from one direct-path run and one sqs-path run, then
-emits four side-by-side bar charts:
+Each "bundle" lives at results/experiment-1/<bundle-id>/ and contains:
+    direct/summary.json + locust CSVs
+    sqs/summary.json    + locust CSVs
+
+This script picks the most recent bundle that has both direct/ and sqs/
+populated, reads both summaries, and emits four side-by-side bar charts
+into the bundle dir alongside the raw data:
 
   - expected vs actual play count   -> the headline accuracy result
   - accuracy %                       -> same story, normalized
@@ -11,13 +16,11 @@ emits four side-by-side bar charts:
 
 Usage:
 
-    # Auto-pick the latest run under each path
+    # Auto-pick the latest complete bundle
     python plot.py
 
-    # Or pin specific runs
-    python plot.py --direct-run 20260411-130500 --sqs-run 20260411-131200
-
-Charts land in results/experiment-1/ alongside the per-run summaries.
+    # Or pin a specific bundle
+    python plot.py --bundle 20260411-220330
 """
 
 import argparse
@@ -36,16 +39,29 @@ REPO_ROOT = os.path.dirname(EXPERIMENTS_DIR)
 RESULTS_ROOT = os.path.join(REPO_ROOT, "results", "experiment-1")
 
 
-def latest_run(path: str) -> str | None:
-    base = os.path.join(RESULTS_ROOT, path)
-    if not os.path.isdir(base):
-        return None
-    runs = sorted(d for d in os.listdir(base) if os.path.isdir(os.path.join(base, d)))
-    return runs[-1] if runs else None
+def list_bundles() -> list[str]:
+    if not os.path.isdir(RESULTS_ROOT):
+        return []
+    return sorted(
+        d for d in os.listdir(RESULTS_ROOT)
+        if os.path.isdir(os.path.join(RESULTS_ROOT, d)) and not d.startswith(".")
+    )
 
 
-def load_summary(path: str, run_id: str) -> dict:
-    summary_path = os.path.join(RESULTS_ROOT, path, run_id, "summary.json")
+def latest_complete_bundle() -> str | None:
+    """Return the newest bundle id that has both direct/ and sqs/ summaries."""
+    for b in reversed(list_bundles()):
+        bp = os.path.join(RESULTS_ROOT, b)
+        if (
+            os.path.isfile(os.path.join(bp, "direct", "summary.json"))
+            and os.path.isfile(os.path.join(bp, "sqs", "summary.json"))
+        ):
+            return b
+    return None
+
+
+def load_summary(bundle_id: str, path: str) -> dict:
+    summary_path = os.path.join(RESULTS_ROOT, bundle_id, path, "summary.json")
     with open(summary_path) as f:
         return json.load(f)
 
@@ -143,32 +159,25 @@ def plot_failure_rate(direct: dict, sqs: dict, out_path: str) -> None:
 
 def main():
     parser = argparse.ArgumentParser(description="Plot Experiment 1 comparison charts")
-    parser.add_argument("--direct-run", default=None, help="Run id under results/experiment-1/direct/")
-    parser.add_argument("--sqs-run", default=None, help="Run id under results/experiment-1/sqs/")
+    parser.add_argument("--bundle", default=None,
+                        help="Bundle id under results/experiment-1/. Defaults to latest complete bundle.")
     args = parser.parse_args()
 
-    direct_run = args.direct_run or latest_run("direct")
-    sqs_run = args.sqs_run or latest_run("sqs")
-
-    if not direct_run:
-        print("ERROR: no direct run found under results/experiment-1/direct/", file=sys.stderr)
-        sys.exit(1)
-    if not sqs_run:
-        print("ERROR: no sqs run found under results/experiment-1/sqs/", file=sys.stderr)
+    bundle_id = args.bundle or latest_complete_bundle()
+    if not bundle_id:
+        print("ERROR: no complete bundle (direct/ + sqs/) found under results/experiment-1/", file=sys.stderr)
         sys.exit(1)
 
-    print(f"direct run: {direct_run}")
-    print(f"sqs run:    {sqs_run}")
+    bundle_dir = os.path.join(RESULTS_ROOT, bundle_id)
+    print(f"bundle: {bundle_id}")
 
-    direct = load_summary("direct", direct_run)
-    sqs = load_summary("sqs", sqs_run)
+    direct = load_summary(bundle_id, "direct")
+    sqs = load_summary(bundle_id, "sqs")
 
-    os.makedirs(RESULTS_ROOT, exist_ok=True)
-
-    plot_expected_vs_actual(direct, sqs, os.path.join(RESULTS_ROOT, "exp1_expected_vs_actual.png"))
-    plot_accuracy(direct, sqs, os.path.join(RESULTS_ROOT, "exp1_accuracy.png"))
-    plot_p99(direct, sqs, os.path.join(RESULTS_ROOT, "exp1_p99_latency.png"))
-    plot_failure_rate(direct, sqs, os.path.join(RESULTS_ROOT, "exp1_failure_rate.png"))
+    plot_expected_vs_actual(direct, sqs, os.path.join(bundle_dir, "exp1_expected_vs_actual.png"))
+    plot_accuracy(direct, sqs, os.path.join(bundle_dir, "exp1_accuracy.png"))
+    plot_p99(direct, sqs, os.path.join(bundle_dir, "exp1_p99_latency.png"))
+    plot_failure_rate(direct, sqs, os.path.join(bundle_dir, "exp1_failure_rate.png"))
 
 
 if __name__ == "__main__":

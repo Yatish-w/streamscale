@@ -14,15 +14,26 @@ For each path (direct or sqs), this script:
         accuracy_pct = actual / expected * 100
      where `expected` is the number of successful POSTs Locust reported.
   6. Saves a JSON summary plus raw Locust CSVs under
-        results/experiment-1/<path>/<run-id>/
+        results/experiment-1/<bundle-id>/<path>/
+
+A "bundle" is one paired direct + sqs comparison. The bundle id is a
+UTC timestamp. If you don't pass --run-id, the runner will:
+
+  - reuse the latest bundle if it already has the *other* path but
+    not this one (so a back-to-back direct + sqs invocation lands in
+    the same folder), or
+  - create a fresh bundle otherwise.
 
 Usage:
 
-    # Direct write path (the racy one)
+    # Direct write path (the racy one) - creates a new bundle
     python runner.py --path direct --users 200 --spawn-rate 10 --duration 60
 
-    # SQS-buffered path (the correct one)
+    # SQS-buffered path (the correct one) - lands in the same bundle
     python runner.py --path sqs    --users 200 --spawn-rate 10 --duration 60
+
+    # Or pin a bundle id explicitly
+    python runner.py --path direct --run-id 20260411-220330 ...
 
 The ALB DNS and SQS queue URL are pulled from `terraform output -json`
 so this works against any environment without hardcoded values.
@@ -190,6 +201,37 @@ def run_locust(
     subprocess.run(cmd, env=env, check=True)
 
 
+def list_bundles() -> list[str]:
+    """Return existing bundle directory names sorted oldest -> newest."""
+    if not os.path.isdir(RESULTS_ROOT):
+        return []
+    return sorted(
+        d for d in os.listdir(RESULTS_ROOT)
+        if os.path.isdir(os.path.join(RESULTS_ROOT, d)) and not d.startswith(".")
+    )
+
+
+def resolve_bundle_id(path: str, explicit: str | None) -> str:
+    """Pick a bundle id for this run.
+
+    If --run-id was passed, honor it. Otherwise reuse the latest bundle
+    that already has the *other* path (but not this one) so a back-to-
+    back direct + sqs invocation pairs into the same folder. Otherwise
+    create a fresh timestamped bundle.
+    """
+    if explicit:
+        return explicit
+    other = "sqs" if path == "direct" else "direct"
+    for b in reversed(list_bundles()):
+        bundle_path = os.path.join(RESULTS_ROOT, b)
+        this_exists = os.path.isdir(os.path.join(bundle_path, path))
+        other_exists = os.path.isdir(os.path.join(bundle_path, other))
+        if other_exists and not this_exists:
+            return b
+        # Otherwise (complete bundle, or already has this path) keep looking
+    return dt.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
+
+
 def parse_locust_stats(csv_prefix: str, endpoint_name: str) -> dict:
     """Pull the row for our endpoint out of <prefix>_stats.csv."""
     import csv
@@ -229,7 +271,8 @@ def main():
                         help="Locust hold duration in seconds")
     parser.add_argument("--song-id", default=SONG_ID)
     parser.add_argument("--run-id", default=None,
-                        help="Subdirectory name under results/experiment-1/<path>/. Defaults to a UTC timestamp.")
+                        help="Bundle directory name under results/experiment-1/. "
+                             "Defaults to pairing with the latest unfinished bundle, or a fresh UTC timestamp.")
     parser.add_argument("--base-url", default=None,
                         help="Override ALB DNS (otherwise read from terraform output)")
     args = parser.parse_args()
@@ -255,8 +298,8 @@ def main():
         sys.exit(1)
 
     # Set up output directory
-    run_id = args.run_id or dt.datetime.utcnow().strftime("%Y%m%d-%H%M%S")
-    out_dir = os.path.join(RESULTS_ROOT, args.path, run_id)
+    bundle_id = resolve_bundle_id(args.path, args.run_id)
+    out_dir = os.path.join(RESULTS_ROOT, bundle_id, args.path)
     os.makedirs(out_dir, exist_ok=True)
     csv_prefix = os.path.join(out_dir, "locust")
 
