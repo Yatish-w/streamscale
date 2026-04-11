@@ -53,7 +53,7 @@ done
 # Find repo root from this script's location so it can be invoked from anywhere
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-INFRA_DIR="$REPO_ROOT/infrastructure"
+INFRA_DIR="$SCRIPT_DIR/infrastructure"
 
 section() {
   echo
