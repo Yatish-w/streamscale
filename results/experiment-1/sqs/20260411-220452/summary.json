@@ -1,0 +1,27 @@
+{
+  "path": "sqs",
+  "song_id": "exp1-song",
+  "host": "http://streamscale-alb-1333791171.us-east-1.elb.amazonaws.com",
+  "users": 200,
+  "spawn_rate": 10,
+  "duration_s": 60,
+  "started_at": "2026-04-11T22:04:54.875559Z",
+  "locust_finished_at": "2026-04-11T22:05:55.175224Z",
+  "drain_seconds": 45.12,
+  "drained": true,
+  "expected_successful": 9783,
+  "actual_play_count": 10013,
+  "lost_updates": 0,
+  "accuracy_pct": 102.351,
+  "locust": {
+    "request_count": 9783,
+    "failure_count": 0,
+    "median_ms": 990.0,
+    "average_ms": 1002.8315308353283,
+    "p95_ms": 1900.0,
+    "p99_ms": 2300.0,
+    "max_ms": 3003.377334000106,
+    "rps": 165.1087464744581,
+    "failures_per_s": 0.0
+  }
+}
