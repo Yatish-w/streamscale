@@ -36,6 +36,10 @@ catalog-service/       Go service for song metadata (DynamoDB + Redis)
 stream-service/        Go service for play events (SQS + DynamoDB)
 infrastructure/        Terraform files for the full AWS stack
 experiments/           Python scripts for load testing and result analysis
+  experiment-1/        Locust scripts and runner for the play-count accuracy experiment
+results/               Output of every experiment we run
+  preliminary/         Preliminary results that validate the system end-to-end
+  experiment-1/        Results from Experiment 1 (play count accuracy under concurrency)
 scripts/               Seed script to populate DynamoDB with sample songs
 ```
 
@@ -99,7 +103,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 
 python preliminary_experiments.py                # runs all 4 experiments
-python plot_results.py                           # generates charts in results/
+python plot_results.py                           # generates charts in ../results/preliminary/
 ```
 
 The `--base-url` flag is optional - by default it reads the ALB DNS from `terraform output`.

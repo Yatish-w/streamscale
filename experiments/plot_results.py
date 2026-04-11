@@ -12,7 +12,8 @@ import matplotlib
 matplotlib.use("Agg")
 
 SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
-RESULTS_DIR = os.path.join(SCRIPT_DIR, "results")
+REPO_ROOT = os.path.dirname(SCRIPT_DIR)
+RESULTS_DIR = os.path.join(REPO_ROOT, "results", "preliminary")
 RESULTS_FILE = os.path.join(RESULTS_DIR, "preliminary_results.json")
 
 

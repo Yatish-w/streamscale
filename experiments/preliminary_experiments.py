@@ -316,7 +316,8 @@ def main():
 
     # Save raw results for plotting
     script_dir = os.path.dirname(os.path.abspath(__file__))
-    results_dir = os.path.join(script_dir, "results")
+    repo_root = os.path.dirname(script_dir)
+    results_dir = os.path.join(repo_root, "results", "preliminary")
     os.makedirs(results_dir, exist_ok=True)
     output_file = os.path.join(results_dir, "preliminary_results.json")
 
