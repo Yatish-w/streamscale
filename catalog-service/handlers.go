@@ -63,26 +63,27 @@ func (s *Server) createSong(c *gin.Context) {
 	c.JSON(http.StatusCreated, song)
 }
 
-// GET /songs/:id - cache-aside pattern
+// GET /songs/:id - cache-aside pattern (bypassed when cacheEnabled=false)
 func (s *Server) getSong(c *gin.Context) {
 	id := c.Param("id")
 	ctx := context.Background()
-	key := cacheKey(id)
 
-	// 1. try cache
-	cached, err := s.rdb.Get(ctx, key).Result()
-	if err == nil {
-		var song Song
-		if jsonErr := json.Unmarshal([]byte(cached), &song); jsonErr == nil {
-			c.Header("X-Cache", "HIT")
-			c.JSON(http.StatusOK, song)
-			return
+	if s.cacheEnabled {
+		// 1. try cache
+		cached, err := s.rdb.Get(ctx, cacheKey(id)).Result()
+		if err == nil {
+			var song Song
+			if jsonErr := json.Unmarshal([]byte(cached), &song); jsonErr == nil {
+				c.Header("X-Cache", "HIT")
+				c.JSON(http.StatusOK, song)
+				return
+			}
+		} else if !errors.Is(err, redis.Nil) {
+			log.Printf("redis get error: %v", err)
 		}
-	} else if !errors.Is(err, redis.Nil) {
-		log.Printf("redis get error: %v", err)
 	}
 
-	// 2. cache miss - fetch from DynamoDB
+	// 2. fetch from DynamoDB (cache miss, or cache disabled)
 	result, err := s.ddb.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(s.tableName),
 		Key: map[string]types.AttributeValue{
@@ -105,13 +106,17 @@ func (s *Server) getSong(c *gin.Context) {
 		return
 	}
 
-	// 3. populate cache
-	data, _ := json.Marshal(song)
-	if err := s.rdb.Set(ctx, key, data, cacheTTL).Err(); err != nil {
-		log.Printf("redis set error: %v", err)
+	if s.cacheEnabled {
+		// 3. populate cache
+		data, _ := json.Marshal(song)
+		if err := s.rdb.Set(ctx, cacheKey(id), data, cacheTTL).Err(); err != nil {
+			log.Printf("redis set error: %v", err)
+		}
+		c.Header("X-Cache", "MISS")
+	} else {
+		c.Header("X-Cache", "DISABLED")
 	}
 
-	c.Header("X-Cache", "MISS")
 	c.JSON(http.StatusOK, song)
 }
 
@@ -142,9 +147,11 @@ func (s *Server) updateSong(c *gin.Context) {
 		return
 	}
 
-	// invalidate cache
-	if err := s.rdb.Del(ctx, cacheKey(id)).Err(); err != nil {
-		log.Printf("redis del error: %v", err)
+	// invalidate cache (no-op when cache is disabled)
+	if s.cacheEnabled {
+		if err := s.rdb.Del(ctx, cacheKey(id)).Err(); err != nil {
+			log.Printf("redis del error: %v", err)
+		}
 	}
 
 	c.JSON(http.StatusOK, song)

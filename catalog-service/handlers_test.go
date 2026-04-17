@@ -64,9 +64,10 @@ func setupTestServer(t *testing.T) (*Server, *miniredis.Miniredis) {
 	rdb := redis.NewClient(&redis.Options{Addr: mr.Addr()})
 
 	s := &Server{
-		rdb:       rdb,
-		ddb:       newMockDynamoDB(),
-		tableName: "songs",
+		rdb:          rdb,
+		ddb:          newMockDynamoDB(),
+		tableName:    "songs",
+		cacheEnabled: true,
 	}
 	s.router = gin.New()
 	s.routes()

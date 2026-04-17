@@ -1,0 +1,70 @@
+{
+  "mode": "cache",
+  "song_id": "song1",
+  "host": "http://streamscale-alb-1647920816.us-east-1.elb.amazonaws.com",
+  "bundle_id": "20260417-211708-1000u",
+  "peak_users": 1000,
+  "cw_window": {
+    "start": "2026-04-17T21:58:54.910435Z",
+    "end": "2026-04-17T22:03:00.855669Z"
+  },
+  "locust": {
+    "request_count": 140731,
+    "failure_count": 0,
+    "median_ms": 81.0,
+    "average_ms": 110.95793393065114,
+    "p95_ms": 240.0,
+    "p99_ms": 530.0,
+    "max_ms": 2564.8566000018036,
+    "rps": 779.3970861296461,
+    "failures_per_s": 0.0
+  },
+  "cache_stats": {
+    "mode": "cache",
+    "song_id": "song1",
+    "total_requests": 140731,
+    "successful": 140731,
+    "errors": 0,
+    "cache_hits": 140644,
+    "cache_misses": 87,
+    "cache_disabled": 0,
+    "hit_rate": 0.9994,
+    "latency": {
+      "mean_ms": 111.0,
+      "p50_ms": 81.3,
+      "p95_ms": 244.6,
+      "p99_ms": 526.4,
+      "max_ms": 2564.9
+    },
+    "run_duration_s": 180.7
+  },
+  "dynamo_rcus": 42.0,
+  "elasticache": {
+    "hits": 86549.0,
+    "misses": 87.0,
+    "hit_rate": 0.999
+  },
+  "invalidation_test": {
+    "pre_put": {
+      "x_cache": "MISS",
+      "title": "[Exp2-Updated] 2026-04-17T21:16:37.684089",
+      "ts": "2026-04-17T22:02:01.654852Z"
+    },
+    "put": {
+      "status": 200,
+      "ts": "2026-04-17T22:02:01.724986Z"
+    },
+    "post_get1": {
+      "x_cache": "MISS",
+      "title": "[Exp2-Updated] 2026-04-17T22:02:01.515919",
+      "ts": "2026-04-17T22:02:01.765713Z"
+    },
+    "post_get2": {
+      "x_cache": "HIT",
+      "title": "[Exp2-Updated] 2026-04-17T22:02:01.515919",
+      "ts": "2026-04-17T22:02:01.804181Z"
+    },
+    "invalidated_correctly": true,
+    "rewarm_correctly": true
+  }
+}

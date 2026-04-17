@@ -1,0 +1,44 @@
+{
+  "mode": "no-cache",
+  "song_id": "song1",
+  "host": "http://streamscale-alb-1647920816.us-east-1.elb.amazonaws.com",
+  "bundle_id": "20260417-210452-500u",
+  "peak_users": 500,
+  "cw_window": {
+    "start": "2026-04-17T21:07:10.728310Z",
+    "end": "2026-04-17T21:11:12.536591Z"
+  },
+  "locust": {
+    "request_count": 22349,
+    "failure_count": 0,
+    "median_ms": 3100.0,
+    "average_ms": 3174.802723701255,
+    "p95_ms": 5700.0,
+    "p99_ms": 10000.0,
+    "max_ms": 37607.1563000005,
+    "rps": 124.50269246958916,
+    "failures_per_s": 0.0
+  },
+  "cache_stats": {
+    "mode": "no-cache",
+    "song_id": "song1",
+    "total_requests": 22394,
+    "successful": 22394,
+    "errors": 0,
+    "cache_hits": 0,
+    "cache_misses": 0,
+    "cache_disabled": 22394,
+    "hit_rate": 0.0,
+    "latency": {
+      "mean_ms": 3173.7,
+      "p50_ms": 3079.5,
+      "p95_ms": 5688.1,
+      "p99_ms": 10252.9,
+      "max_ms": 37607.2
+    },
+    "run_duration_s": 180.4
+  },
+  "dynamo_rcus": 9359.0,
+  "elasticache": {},
+  "invalidation_test": {}
+}

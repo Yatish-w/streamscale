@@ -16,10 +16,11 @@ import (
 )
 
 type Server struct {
-	router    *gin.Engine
-	rdb       *redis.Client
-	ddb       DynamoDBAPI
-	tableName string
+	router       *gin.Engine
+	rdb          *redis.Client
+	ddb          DynamoDBAPI
+	tableName    string
+	cacheEnabled bool
 }
 
 func main() {
@@ -39,9 +40,10 @@ func main() {
 	ddb := newDynamoClient()
 
 	s := &Server{
-		rdb:       rdb,
-		ddb:       ddb,
-		tableName: getEnv("DYNAMO_TABLE", "songs"),
+		rdb:          rdb,
+		ddb:          ddb,
+		tableName:    getEnv("DYNAMO_TABLE", "songs"),
+		cacheEnabled: getEnv("CACHE_ENABLED", "true") == "true",
 	}
 
 	s.router = gin.Default()

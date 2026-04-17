@@ -1,0 +1,19 @@
+{
+  "mode": "no-cache",
+  "song_id": "song1",
+  "total_requests": 22394,
+  "successful": 22394,
+  "errors": 0,
+  "cache_hits": 0,
+  "cache_misses": 0,
+  "cache_disabled": 22394,
+  "hit_rate": 0.0,
+  "latency": {
+    "mean_ms": 3173.7,
+    "p50_ms": 3079.5,
+    "p95_ms": 5688.1,
+    "p99_ms": 10252.9,
+    "max_ms": 37607.2
+  },
+  "run_duration_s": 180.4
+}

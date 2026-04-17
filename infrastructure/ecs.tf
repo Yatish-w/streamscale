@@ -23,7 +23,8 @@ resource "aws_ecs_task_definition" "catalog" {
         { name = "PORT",          value = "8080" },
         { name = "REDIS_ADDR",    value = "${aws_elasticache_cluster.redis.cache_nodes[0].address}:6379" },
         { name = "DYNAMO_TABLE",  value = "songs" },
-        { name = "AWS_REGION",    value = var.region }
+        { name = "AWS_REGION",    value = var.region },
+        { name = "CACHE_ENABLED", value = var.cache_enabled }
       ]
       logConfiguration = {
         logDriver = "awslogs"
