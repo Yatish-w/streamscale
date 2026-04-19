@@ -71,6 +71,7 @@ ENDPOINT_NAMES = {
 
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 PLAY_COUNTS_TABLE = "play_counts"
+PROCESSED_EVENTS_TABLE = "processed_events"
 SONG_ID = os.environ.get("SONG_ID", "exp1-song")
 DRAIN_TIMEOUT_SECONDS = 120
 DRAIN_POLL_INTERVAL = 2
@@ -105,6 +106,41 @@ def reset_play_count(ddb, song_id: str) -> None:
     )
 
 
+def clear_dedupe_table(ddb, song_id: str) -> int:
+    """Delete all processed_events entries for this song_id.
+
+    Returns the number of entries deleted. Needed so that
+    count_dedupe_claims only reflects the current run.
+    Uses BatchWriteItem (up to 25 deletes per call) for speed.
+    """
+    deleted = 0
+    scan_kwargs = {
+        "TableName": PROCESSED_EVENTS_TABLE,
+        "FilterExpression": "song_id = :sid",
+        "ExpressionAttributeValues": {":sid": {"S": song_id}},
+        "ProjectionExpression": "event_id",
+    }
+    while True:
+        resp = ddb.scan(**scan_kwargs)
+        items = resp.get("Items", [])
+        # Batch delete in chunks of 25 (DynamoDB limit)
+        for i in range(0, len(items), 25):
+            batch = items[i:i + 25]
+            ddb.batch_write_item(
+                RequestItems={
+                    PROCESSED_EVENTS_TABLE: [
+                        {"DeleteRequest": {"Key": {"event_id": item["event_id"]}}}
+                        for item in batch
+                    ]
+                }
+            )
+            deleted += len(batch)
+        if "LastEvaluatedKey" not in resp:
+            break
+        scan_kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    return deleted
+
+
 def read_play_count(ddb, song_id: str) -> int:
     out = ddb.get_item(
         TableName=PLAY_COUNTS_TABLE,
@@ -114,6 +150,28 @@ def read_play_count(ddb, song_id: str) -> int:
     if not item:
         return 0
     return int(item["play_count"]["N"])
+
+
+def count_dedupe_claims(ddb, song_id: str) -> int:
+    """Count unique event_ids in the processed_events table for this song.
+
+    Only meaningful for the SQS path when consumer-side dedupe is enabled.
+    Uses a paginated Scan with a song_id filter.
+    """
+    count = 0
+    scan_kwargs = {
+        "TableName": PROCESSED_EVENTS_TABLE,
+        "FilterExpression": "song_id = :sid",
+        "ExpressionAttributeValues": {":sid": {"S": song_id}},
+        "Select": "COUNT",
+    }
+    while True:
+        resp = ddb.scan(**scan_kwargs)
+        count += resp["Count"]
+        if "LastEvaluatedKey" not in resp:
+            break
+        scan_kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    return count
 
 
 # --- SQS helpers ---
@@ -319,6 +377,12 @@ def main():
     # 1. Reset
     print("[1/5] Resetting play_count to 0")
     reset_play_count(ddb, args.song_id)
+    try:
+        n = clear_dedupe_table(ddb, args.song_id)
+        if n > 0:
+            print(f"  cleared {n} stale dedupe entries")
+    except Exception as e:
+        print(f"  (dedupe table clear skipped: {e})")
 
     # 2. Pre-drain SQS so leftover events don't inflate the count
     if sqs and queue_url:
@@ -364,6 +428,18 @@ def main():
     accuracy_pct = (actual / expected_successful * 100) if expected_successful else 0.0
     lost = max(expected_successful - actual, 0)
 
+    # Dedupe reconciliation: only for sqs path, only if dedupe table has data
+    dedupe_claimed = None
+    dedupe_lost = None
+    if args.path == "sqs":
+        try:
+            claimed = count_dedupe_claims(ddb, args.song_id)
+            if claimed > 0:
+                dedupe_claimed = claimed
+                dedupe_lost = max(claimed - actual, 0)
+        except Exception as e:
+            print(f"  WARNING: could not read dedupe table: {e}")
+
     summary = {
         "path": args.path,
         "song_id": args.song_id,
@@ -379,6 +455,8 @@ def main():
         "actual_play_count": actual,
         "lost_updates": lost,
         "accuracy_pct": round(accuracy_pct, 4),
+        "dedupe_claimed": dedupe_claimed,
+        "dedupe_lost": dedupe_lost,
         "locust": locust_stats,
     }
 
@@ -394,6 +472,9 @@ def main():
     print(f"  accuracy: {accuracy_pct:.2f}%")
     print(f"  rps:      {locust_stats.get('rps', 0):.1f}")
     print(f"  p99 (ms): {locust_stats.get('p99_ms', 0):.1f}")
+    if dedupe_claimed is not None:
+        print(f"  dedupe claimed: {dedupe_claimed}")
+        print(f"  dedupe lost:    {dedupe_lost}")
     print("=" * 60)
     print(f"Results saved to {out_dir}")
 

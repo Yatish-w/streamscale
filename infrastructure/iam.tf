@@ -53,6 +53,7 @@ resource "aws_iam_role_policy" "app_access" {
         Resource = [
           aws_dynamodb_table.songs.arn,
           aws_dynamodb_table.play_counts.arn,
+          aws_dynamodb_table.processed_events.arn,
         ]
       },
       {

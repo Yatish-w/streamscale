@@ -20,14 +20,18 @@ import (
 // --- Mock DynamoDB ---
 
 type mockDynamoDB struct {
-	playCounts map[string]int64 // song_id -> count
-	getErr     error
-	updateErr  error
-	putErr     error
+	playCounts      map[string]int64    // song_id -> count
+	processedEvents map[string]bool     // event_id -> true (dedupe tracking)
+	getErr          error
+	updateErr       error
+	putErr          error
 }
 
 func newMockDynamoDB() *mockDynamoDB {
-	return &mockDynamoDB{playCounts: make(map[string]int64)}
+	return &mockDynamoDB{
+		playCounts:      make(map[string]int64),
+		processedEvents: make(map[string]bool),
+	}
 }
 
 func (m *mockDynamoDB) GetItem(_ context.Context, input *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
@@ -60,6 +64,20 @@ func (m *mockDynamoDB) PutItem(_ context.Context, input *dynamodb.PutItemInput, 
 	if m.putErr != nil {
 		return nil, m.putErr
 	}
+
+	// Dedupe table: has event_id key + conditional expression
+	if input.ConditionExpression != nil && *input.ConditionExpression == "attribute_not_exists(event_id)" {
+		eventID := input.Item["event_id"].(*dbtypes.AttributeValueMemberS).Value
+		if m.processedEvents[eventID] {
+			return nil, &dbtypes.ConditionalCheckFailedException{
+				Message: aws.String("The conditional request failed"),
+			}
+		}
+		m.processedEvents[eventID] = true
+		return &dynamodb.PutItemOutput{}, nil
+	}
+
+	// Play counts table: naive RMW PutItem (no condition)
 	songID := input.Item["song_id"].(*dbtypes.AttributeValueMemberS).Value
 	countStr := input.Item["play_count"].(*dbtypes.AttributeValueMemberN).Value
 	var count int64
@@ -108,10 +126,11 @@ func setupTestServer(t *testing.T) (*Server, *mockDynamoDB, *mockSQS) {
 	mockQueue := newMockSQS()
 
 	s := &Server{
-		ddb:       mockDB,
-		sqs:       mockQueue,
-		queueURL:  "https://sqs.us-east-1.amazonaws.com/123456789/test-queue",
-		tableName: "play_counts",
+		ddb:            mockDB,
+		sqs:            mockQueue,
+		queueURL:       "https://sqs.us-east-1.amazonaws.com/123456789/test-queue",
+		tableName:      "play_counts",
+		dedupTableName: "processed_events",
 	}
 	s.router = gin.New()
 	s.routes()
@@ -178,6 +197,9 @@ func TestEnqueuePlay(t *testing.T) {
 	json.Unmarshal([]byte(*mockQueue.messages[0].Body), &evt)
 	if evt.SongID != "song1" {
 		t.Errorf("expected song_id=song1 in message, got %s", evt.SongID)
+	}
+	if evt.EventID == "" {
+		t.Error("expected event_id to be set, got empty string")
 	}
 }
 
@@ -308,8 +330,53 @@ func TestHandleMessage(t *testing.T) {
 	s, mockDB, _ := setupTestServer(t)
 
 	msg := sqstypes.Message{
-		Body:      aws.String(`{"song_id":"song1","user_id":"user1"}`),
+		Body:      aws.String(`{"song_id":"song1","user_id":"user1","event_id":"evt-001"}`),
 		MessageId: aws.String("test-msg-1"),
+	}
+
+	err := s.handleMessage(msg)
+	if err != nil {
+		t.Errorf("expected no error, got %v", err)
+	}
+	if mockDB.playCounts["song1"] != 1 {
+		t.Errorf("expected play_count=1, got %d", mockDB.playCounts["song1"])
+	}
+}
+
+func TestHandleMessageDuplicate(t *testing.T) {
+	s, mockDB, _ := setupTestServer(t)
+
+	msg := sqstypes.Message{
+		Body:      aws.String(`{"song_id":"song1","user_id":"user1","event_id":"evt-dup"}`),
+		MessageId: aws.String("test-msg-dup"),
+	}
+
+	// First delivery - should increment
+	err := s.handleMessage(msg)
+	if err != nil {
+		t.Errorf("first delivery: expected no error, got %v", err)
+	}
+	if mockDB.playCounts["song1"] != 1 {
+		t.Errorf("first delivery: expected play_count=1, got %d", mockDB.playCounts["song1"])
+	}
+
+	// Second delivery (redelivery) - should be skipped
+	err = s.handleMessage(msg)
+	if err != nil {
+		t.Errorf("redelivery: expected no error, got %v", err)
+	}
+	if mockDB.playCounts["song1"] != 1 {
+		t.Errorf("redelivery: expected play_count to stay at 1, got %d", mockDB.playCounts["song1"])
+	}
+}
+
+func TestHandleMessageWithoutEventID(t *testing.T) {
+	s, mockDB, _ := setupTestServer(t)
+
+	// Old-format message without event_id - should fall back to non-idempotent path
+	msg := sqstypes.Message{
+		Body:      aws.String(`{"song_id":"song1","user_id":"user1"}`),
+		MessageId: aws.String("test-msg-old"),
 	}
 
 	err := s.handleMessage(msg)

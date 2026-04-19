@@ -62,7 +62,7 @@ func (s *Server) processMessages(workerID int, msgCh <-chan types.Message) {
 		}
 
 		// delete on success
-		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		_, err := s.sqs.DeleteMessage(ctx, &sqs.DeleteMessageInput{
 			QueueUrl:      aws.String(s.queueURL),
 			ReceiptHandle: msg.ReceiptHandle,
@@ -82,8 +82,15 @@ func (s *Server) handleMessage(msg types.Message) error {
 		return nil
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 
+	// If the event carries an event_id and we have a dedup table, use
+	// idempotent processing to avoid double-counting from SQS redeliveries.
+	if evt.EventID != "" && s.dedupTableName != "" {
+		return incrementPlayCountIdempotent(ctx, s.ddb, s.tableName, s.dedupTableName, evt.SongID, evt.EventID)
+	}
+
+	// Fallback for old messages without event_id
 	return incrementPlayCount(ctx, s.ddb, s.tableName, evt.SongID)
 }

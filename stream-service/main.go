@@ -16,21 +16,23 @@ import (
 )
 
 type Server struct {
-	router    *gin.Engine
-	ddb       DynamoDBAPI
-	sqs       SQSAPI
-	queueURL  string
-	tableName string
+	router         *gin.Engine
+	ddb            DynamoDBAPI
+	sqs            SQSAPI
+	queueURL       string
+	tableName      string
+	dedupTableName string
 }
 
 func main() {
 	ddb, sqsClient := newClients()
 
 	s := &Server{
-		ddb:       ddb,
-		sqs:       sqsClient,
-		queueURL:  getEnv("SQS_QUEUE_URL", ""),
-		tableName: getEnv("DYNAMO_TABLE", "play_counts"),
+		ddb:            ddb,
+		sqs:            sqsClient,
+		queueURL:       getEnv("SQS_QUEUE_URL", ""),
+		tableName:      getEnv("DYNAMO_TABLE", "play_counts"),
+		dedupTableName: getEnv("DEDUP_TABLE", "processed_events"),
 	}
 
 	if s.queueURL == "" {
