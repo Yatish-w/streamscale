@@ -157,6 +157,52 @@ def plot_failure_rate(direct: dict, sqs: dict, out_path: str) -> None:
     print(f"  saved {os.path.basename(out_path)}")
 
 
+def plot_dedupe_reconciliation(direct: dict, sqs: dict, out_path: str) -> None:
+    """3-bar chart: expected vs claimed (dedupe table) vs actual (play_count).
+
+    Only generated when dedupe data exists in the SQS summary.
+    Shows the gap between events claimed in the dedupe table and events
+    actually counted, which represents data lost to timeout issues.
+    """
+    claimed = sqs.get("dedupe_claimed")
+    if claimed is None:
+        print("  (skipping dedupe chart - no dedupe data in this bundle)")
+        return
+
+    fig, ax = plt.subplots(figsize=(8, 5))
+
+    labels = ["expected\n(Locust)", "claimed\n(dedupe table)", "actual\n(play_count)"]
+    values = [sqs["expected_successful"], claimed, sqs["actual_play_count"]]
+    colors = ["#999999", "#55A868", "#4C72B0"]
+
+    bars = ax.bar(labels, values, color=colors, edgecolor="black")
+    ax.set_ylabel("count")
+    ax.set_title("Experiment 1: SQS dedupe reconciliation")
+
+    for bar, val in zip(bars, values):
+        ax.text(
+            bar.get_x() + bar.get_width() / 2,
+            bar.get_height(),
+            str(val),
+            ha="center",
+            va="bottom",
+            fontsize=10,
+        )
+
+    lost = sqs.get("dedupe_lost", 0)
+    ax.text(0.95, 0.95, f"lost to timeout: {lost}",
+            transform=ax.transAxes, ha="right", va="top",
+            fontsize=11, color="#C44E52", fontweight="bold")
+
+    top = max(values) if max(values) > 0 else 1
+    ax.set_ylim(0, top * 1.15)
+
+    plt.tight_layout()
+    plt.savefig(out_path, dpi=150)
+    plt.close(fig)
+    print(f"  saved {os.path.basename(out_path)}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Plot Experiment 1 comparison charts")
     parser.add_argument("--bundle", default=None,
@@ -178,6 +224,7 @@ def main():
     plot_accuracy(direct, sqs, os.path.join(bundle_dir, "exp1_accuracy.png"))
     plot_p99(direct, sqs, os.path.join(bundle_dir, "exp1_p99_latency.png"))
     plot_failure_rate(direct, sqs, os.path.join(bundle_dir, "exp1_failure_rate.png"))
+    plot_dedupe_reconciliation(direct, sqs, os.path.join(bundle_dir, "exp1_dedupe_reconciliation.png"))
 
 
 if __name__ == "__main__":

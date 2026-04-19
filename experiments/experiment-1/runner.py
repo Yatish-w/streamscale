@@ -71,6 +71,7 @@ ENDPOINT_NAMES = {
 
 REGION = os.environ.get("AWS_REGION", "us-east-1")
 PLAY_COUNTS_TABLE = "play_counts"
+PROCESSED_EVENTS_TABLE = "processed_events"
 SONG_ID = os.environ.get("SONG_ID", "exp1-song")
 DRAIN_TIMEOUT_SECONDS = 120
 DRAIN_POLL_INTERVAL = 2
@@ -114,6 +115,28 @@ def read_play_count(ddb, song_id: str) -> int:
     if not item:
         return 0
     return int(item["play_count"]["N"])
+
+
+def count_dedupe_claims(ddb, song_id: str) -> int:
+    """Count unique event_ids in the processed_events table for this song.
+
+    Only meaningful for the SQS path when consumer-side dedupe is enabled.
+    Uses a paginated Scan with a song_id filter.
+    """
+    count = 0
+    scan_kwargs = {
+        "TableName": PROCESSED_EVENTS_TABLE,
+        "FilterExpression": "song_id = :sid",
+        "ExpressionAttributeValues": {":sid": {"S": song_id}},
+        "Select": "COUNT",
+    }
+    while True:
+        resp = ddb.scan(**scan_kwargs)
+        count += resp["Count"]
+        if "LastEvaluatedKey" not in resp:
+            break
+        scan_kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    return count
 
 
 # --- SQS helpers ---
@@ -364,6 +387,18 @@ def main():
     accuracy_pct = (actual / expected_successful * 100) if expected_successful else 0.0
     lost = max(expected_successful - actual, 0)
 
+    # Dedupe reconciliation: only for sqs path, only if dedupe table has data
+    dedupe_claimed = None
+    dedupe_lost = None
+    if args.path == "sqs":
+        try:
+            claimed = count_dedupe_claims(ddb, args.song_id)
+            if claimed > 0:
+                dedupe_claimed = claimed
+                dedupe_lost = max(claimed - actual, 0)
+        except Exception as e:
+            print(f"  WARNING: could not read dedupe table: {e}")
+
     summary = {
         "path": args.path,
         "song_id": args.song_id,
@@ -379,6 +414,8 @@ def main():
         "actual_play_count": actual,
         "lost_updates": lost,
         "accuracy_pct": round(accuracy_pct, 4),
+        "dedupe_claimed": dedupe_claimed,
+        "dedupe_lost": dedupe_lost,
         "locust": locust_stats,
     }
 
@@ -394,6 +431,9 @@ def main():
     print(f"  accuracy: {accuracy_pct:.2f}%")
     print(f"  rps:      {locust_stats.get('rps', 0):.1f}")
     print(f"  p99 (ms): {locust_stats.get('p99_ms', 0):.1f}")
+    if dedupe_claimed is not None:
+        print(f"  dedupe claimed: {dedupe_claimed}")
+        print(f"  dedupe lost:    {dedupe_lost}")
     print("=" * 60)
     print(f"Results saved to {out_dir}")
 
