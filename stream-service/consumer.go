@@ -85,5 +85,12 @@ func (s *Server) handleMessage(msg types.Message) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 
+	// If the event carries an event_id and we have a dedup table, use
+	// idempotent processing to avoid double-counting from SQS redeliveries.
+	if evt.EventID != "" && s.dedupTableName != "" {
+		return incrementPlayCountIdempotent(ctx, s.ddb, s.tableName, s.dedupTableName, evt.SongID, evt.EventID)
+	}
+
+	// Fallback for old messages without event_id
 	return incrementPlayCount(ctx, s.ddb, s.tableName, evt.SongID)
 }

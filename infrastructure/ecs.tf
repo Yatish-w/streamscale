@@ -81,6 +81,7 @@ resource "aws_ecs_task_definition" "stream" {
       environment = [
         { name = "PORT",          value = "8081" },
         { name = "DYNAMO_TABLE",  value = "play_counts" },
+        { name = "DEDUP_TABLE",   value = "processed_events" },
         { name = "AWS_REGION",    value = var.region },
         { name = "SQS_QUEUE_URL", value = aws_sqs_queue.play_events.url }
       ]

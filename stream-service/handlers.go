@@ -2,10 +2,15 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"net/http"
+	"strconv"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
@@ -15,8 +20,15 @@ import (
 )
 
 type PlayEvent struct {
-	SongID string `json:"song_id"`
-	UserID string `json:"user_id"`
+	SongID  string `json:"song_id"`
+	UserID  string `json:"user_id"`
+	EventID string `json:"event_id,omitempty"`
+}
+
+func newEventID() string {
+	b := make([]byte, 16)
+	rand.Read(b)
+	return hex.EncodeToString(b)
 }
 
 // POST /play - enqueue to SQS (Experiment 1b)
@@ -30,6 +42,8 @@ func (s *Server) enqueuePlay(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "song_id is required"})
 		return
 	}
+
+	evt.EventID = newEventID()
 
 	body, err := json.Marshal(evt)
 	if err != nil {
@@ -116,6 +130,40 @@ func incrementPlayCount(ctx context.Context, ddb DynamoDBAPI, table, songID stri
 		},
 	})
 	return err
+}
+
+// incrementPlayCountIdempotent atomically increments the play count only if
+// the event_id has not been seen before. It does this in two steps:
+//  1. PutItem to the processed_events table with condition attribute_not_exists.
+//     If the event was already processed, this fails with ConditionalCheckFailed
+//     and we skip the increment.
+//  2. If step 1 succeeds, run the atomic ADD on the play_counts table.
+//
+// This eliminates the overcounting caused by SQS at-least-once redelivery.
+func incrementPlayCountIdempotent(ctx context.Context, ddb DynamoDBAPI, table, dedupTable, songID, eventID string) error {
+	// Step 1: try to claim this event_id
+	ttl := time.Now().Add(24 * time.Hour).Unix()
+	_, err := ddb.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(dedupTable),
+		Item: map[string]types.AttributeValue{
+			"event_id": &types.AttributeValueMemberS{Value: eventID},
+			"song_id":  &types.AttributeValueMemberS{Value: songID},
+			"ttl":      &types.AttributeValueMemberN{Value: strconv.FormatInt(ttl, 10)},
+		},
+		ConditionExpression: aws.String("attribute_not_exists(event_id)"),
+	})
+	if err != nil {
+		var condErr *types.ConditionalCheckFailedException
+		if errors.As(err, &condErr) {
+			// duplicate - already processed, skip silently
+			log.Printf("dedupe: skipping duplicate event %s for song %s", eventID, songID)
+			return nil
+		}
+		return fmt.Errorf("dedupe put failed: %w", err)
+	}
+
+	// Step 2: event is new, do the atomic increment
+	return incrementPlayCount(ctx, ddb, table, songID)
 }
 
 // incrementPlayCountNaive performs a read-modify-write WITHOUT any concurrency
