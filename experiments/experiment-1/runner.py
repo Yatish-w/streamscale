@@ -106,6 +106,41 @@ def reset_play_count(ddb, song_id: str) -> None:
     )
 
 
+def clear_dedupe_table(ddb, song_id: str) -> int:
+    """Delete all processed_events entries for this song_id.
+
+    Returns the number of entries deleted. Needed so that
+    count_dedupe_claims only reflects the current run.
+    Uses BatchWriteItem (up to 25 deletes per call) for speed.
+    """
+    deleted = 0
+    scan_kwargs = {
+        "TableName": PROCESSED_EVENTS_TABLE,
+        "FilterExpression": "song_id = :sid",
+        "ExpressionAttributeValues": {":sid": {"S": song_id}},
+        "ProjectionExpression": "event_id",
+    }
+    while True:
+        resp = ddb.scan(**scan_kwargs)
+        items = resp.get("Items", [])
+        # Batch delete in chunks of 25 (DynamoDB limit)
+        for i in range(0, len(items), 25):
+            batch = items[i:i + 25]
+            ddb.batch_write_item(
+                RequestItems={
+                    PROCESSED_EVENTS_TABLE: [
+                        {"DeleteRequest": {"Key": {"event_id": item["event_id"]}}}
+                        for item in batch
+                    ]
+                }
+            )
+            deleted += len(batch)
+        if "LastEvaluatedKey" not in resp:
+            break
+        scan_kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    return deleted
+
+
 def read_play_count(ddb, song_id: str) -> int:
     out = ddb.get_item(
         TableName=PLAY_COUNTS_TABLE,
@@ -342,6 +377,12 @@ def main():
     # 1. Reset
     print("[1/5] Resetting play_count to 0")
     reset_play_count(ddb, args.song_id)
+    try:
+        n = clear_dedupe_table(ddb, args.song_id)
+        if n > 0:
+            print(f"  cleared {n} stale dedupe entries")
+    except Exception as e:
+        print(f"  (dedupe table clear skipped: {e})")
 
     # 2. Pre-drain SQS so leftover events don't inflate the count
     if sqs and queue_url:
