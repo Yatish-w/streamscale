@@ -3,7 +3,7 @@
 This bundle tests the **consumer-side deduplication at high load**
 (1000 users), where SQS visibility timeouts are far more likely to
 fire and produce genuine duplicate deliveries. The 200-user dedupe run
-(`20260419-160503-dedupe`) showed zero duplicates caught — this run
+(`20260419-160503-dedupe`) showed zero duplicates caught - this run
 pushes the system hard enough to trigger them.
 
 ## What changed vs the 200u dedupe run
@@ -41,7 +41,7 @@ consumer + `processed_events` table) is identical.
 
 ### 1. The dedupe caught real SQS duplicates at 1000u
 
-At 200 users, zero duplicates were caught — SQS never redelivered
+At 200 users, zero duplicates were caught - SQS never redelivered
 anything. At 1000 users, the ECS logs show multiple genuine
 deduplications:
 
@@ -107,7 +107,7 @@ at-most-once for events that hit the timeout window.
 - Increase `handleMessage` timeout from 5s to 30s (matches SQS
   visibility timeout, eliminates most timeouts)
 - Use DynamoDB TransactWriteItems to atomically claim the event_id
-  AND increment the count in one call — either both happen or neither
+  AND increment the count in one call - either both happen or neither
 - Check dedupe table on retry: if event_id exists but play_count
   doesn't reflect it, re-run the ADD
 
@@ -126,7 +126,7 @@ visibility timeout before retry). The consumer is meaningfully slower.
 This is a real tradeoff: **dedupe buys correctness but costs
 throughput.** At 200u the overhead is invisible (the consumer keeps up).
 At 1000u it's the dominant performance bottleneck. The right fix is not
-to remove dedupe but to make it cheaper — batch writes, transaction
+to remove dedupe but to make it cheaper - batch writes, transaction
 consolidation, or a longer timeout to eliminate the retry cascades.
 
 ### 5. Comparison across all 1000u runs

@@ -26,7 +26,7 @@ consumer to apply the same play event twice via the atomic `ADD`.
    `event_id` as partition key and a 24-hour TTL for automatic
    cleanup. IAM policy updated to grant access.
 
-The direct path (`/play-direct`) is unchanged — it still uses the
+The direct path (`/play-direct`) is unchanged - it still uses the
 naive RMW pattern as the control group.
 
 ## Load profile
@@ -56,7 +56,7 @@ Same as the 200-user baseline for apples-to-apples comparison:
 
 ## Findings
 
-### 1. The dedupe IS working — zero duplicate events were reprocessed
+### 1. The dedupe IS working - zero duplicate events were reprocessed
 
 We verified this by scanning the `processed_events` DynamoDB table
 after the run:
@@ -94,7 +94,7 @@ in progress. From the server's perspective, these are legitimate
 requests. From Locust's perspective, they don't exist.
 
 This means the **true accuracy of the SQS path with dedupe is
-effectively 100%** — every request that the server received was
+effectively 100%** - every request that the server received was
 counted exactly once. The "102.09%" is an artifact of measuring
 "expected" from Locust's incomplete shutdown stats rather than from
 the server's actual received count.
@@ -113,14 +113,14 @@ the server's actual received count.
 
 The overcount percentage is nearly identical (2.35% vs 2.09%),
 confirming that **the ~2% was never from SQS duplicates in the first
-place** — it was always a Locust shutdown measurement gap. The dedupe
+place** - it was always a Locust shutdown measurement gap. The dedupe
 mechanism works (10,593 unique rows prove it), but it's solving a
 problem that didn't actually manifest at this load level.
 
 At higher load levels (1000u), where visibility timeouts are more
 likely to expire due to the consumer falling behind, the dedupe would
 become genuinely load-bearing. The baseline 1000u run showed 3.74%
-overcount — running a dedupe test at that tier would be the real
+overcount - running a dedupe test at that tier would be the real
 validation.
 
 ### 4. Performance overhead of dedupe is negligible
@@ -128,8 +128,8 @@ validation.
 The dedupe adds one extra DynamoDB write (PutItem to processed_events)
 per message, but:
 
-- RPS is actually *higher* (175 vs 165) — within noise, not meaningful
-- p99 is actually *lower* (2,100 ms vs 2,300 ms) — also within noise
+- RPS is actually *higher* (175 vs 165) - within noise, not meaningful
+- p99 is actually *lower* (2,100 ms vs 2,300 ms) - also within noise
 - Zero impact on the producer path (event_id generation is just
   `crypto/rand.Read` + hex encode)
 
@@ -141,7 +141,7 @@ throughput handle this transparently.
 
 Direct accuracy: 3.29% (182 of 5,526 expected). Within the same range
 as the baseline (2.78%). The dedupe changes don't touch the direct path
-at all — it's still the naive RMW pattern, still losing ~97% of writes.
+at all - it's still the naive RMW pattern, still losing ~97% of writes.
 
 ## Reproducing
 

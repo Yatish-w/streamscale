@@ -17,7 +17,7 @@ RMW = **Read-Modify-Write**: the application reads the current value,
 modifies it locally, and writes it back. This is safe when there's
 exactly one writer. Under concurrency, two writers can read the same
 "before" value, both compute the same "after" value, and the second
-write silently overwrites the first — a **lost update**.
+write silently overwrites the first - a **lost update**.
 
 ## Iteration progression
 
@@ -27,11 +27,11 @@ Each iteration built on the findings of the previous one.
 |---|--------|-------|-----------------|-------------|-------------------|
 | 1 | `20260411-220330-200u` | 200 / 10s / 60s | Baseline: RMW vs SQS | Direct: **2.78%** accuracy (162/5837). SQS: **102.35%** (0 lost, 230 duplicates). Stream CPU: 33%. | "Is this a capacity problem?" → scale up |
 | 2 | `20260411-222201-500u` | 500 / 25s / 120s | Same code, 2.5x load | Direct collapsed to **0.87%** (86/9841), RPS *dropped*. SQS held at **103.08%**. CPU: 46%. | "Is the container the bottleneck?" → push harder |
-| 3 | `20260411-225937-1000u` | 1000 / 50s / 180s | 10x baseline load | Direct: **0.37%** (59/15863), p99=21s. SQS: **103.74%**. Direct CPU hit **97%** — container finally saturated, but accuracy was already broken at 33%. | "SQS is always >100% — are those real duplicates?" → add dedupe |
-| 4 | `20260419-160503-dedupe` | 200 / 10s / 60s | Consumer-side dedup (event_id + processed_events table) | **Zero duplicates caught** — SQS didn't redeliver at this load. The ~2% overcount was always a Locust shutdown measurement artifact. | "Does dedupe matter under real pressure?" → test at 1000u |
-| 5 | `20260419-161812-dedupe-1000u` | 1000 / 50s / 180s | Dedupe under high load | Dedupe **caught real SQS redeliveries** (logged). But 5s handleMessage timeout caused 21/28685 events (0.07%) lost — PutItem succeeds, timeout fires, ADD never runs, redelivery skips as "already processed". | Fix: bump timeout to 15s → re-run |
+| 3 | `20260411-225937-1000u` | 1000 / 50s / 180s | 10x baseline load | Direct: **0.37%** (59/15863), p99=21s. SQS: **103.74%**. Direct CPU hit **97%** - container finally saturated, but accuracy was already broken at 33%. | "SQS is always >100% - are those real duplicates?" → add dedupe |
+| 4 | `20260419-160503-dedupe` | 200 / 10s / 60s | Consumer-side dedup (event_id + processed_events table) | **Zero duplicates caught** - SQS didn't redeliver at this load. The ~2% overcount was always a Locust shutdown measurement artifact. | "Does dedupe matter under real pressure?" → test at 1000u |
+| 5 | `20260419-161812-dedupe-1000u` | 1000 / 50s / 180s | Dedupe under high load | Dedupe **caught real SQS redeliveries** (logged). But 5s handleMessage timeout caused 21/28685 events (0.07%) lost - PutItem succeeds, timeout fires, ADD never runs, redelivery skips as "already processed". | Fix: bump timeout to 15s → re-run |
 | 6 | `20260419-170632-dedup+timeout-200u` | 200 / 10s / 60s | Dedupe + 15s timeout fix | dedupe_claimed=9965, **dedupe_lost=0**. Perfect match between dedupe table and play_count. Zero timeout errors. Confirms the fix works at moderate load. | Validate at 1000u |
-| 7 | `20260419-171129-dedup+timeout-1000u` | 1000 / 50s / 180s | Dedupe + 15s timeout fix under high load | Zero `dedupe put failed` errors in logs (vs multiple at 5s). After full drain: play_count=23606 vs 23607 dedupe entries → **dedupe_lost=1** (0.004%). Down from 21 (0.07%) pre-fix — 17x improvement. | Experiment 1 complete |
+| 7 | `20260419-171129-dedup+timeout-1000u` | 1000 / 50s / 180s | Dedupe + 15s timeout fix under high load | Zero `dedupe put failed` errors in logs (vs multiple at 5s). After full drain: play_count=23606 vs 23607 dedupe entries → **dedupe_lost=1** (0.004%). Down from 21 (0.07%) pre-fix - 17x improvement. | Experiment 1 complete |
 
 ## The timeout issue (discovered in iteration 5)
 
